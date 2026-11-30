@@ -15,6 +15,11 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       required: [true, 'A User must have an email'],
     },
+    role: {
+      type: String,
+      enum: ['admin', 'user'],
+      default: 'user',
+    },
     password: {
       type: String,
       required: [true, 'Password is required'],
