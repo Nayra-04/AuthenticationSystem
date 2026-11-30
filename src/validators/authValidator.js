@@ -23,3 +23,19 @@ export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email('Invalid email address'),
   password: z.string().min(1, 'Password is required'),
 });
+
+export const resendVerificationSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email('Please provide a valid email address.')
+    .max(254)
+    .transform((email) => email.toLowerCase()),
+});
+
+export const verifyEmailSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .regex(/^[a-fA-F0-9]{96}$/, 'Invalid verification token.'),
+});

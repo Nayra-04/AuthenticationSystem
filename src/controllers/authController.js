@@ -1,16 +1,20 @@
 import bcrypt from 'bcrypt';
 import crypto from 'node:crypto';
+import mongoose from 'mongoose';
 import User from '../models/userModel.js';
 import AppError from '../utils/AppError.js';
 import RefreshToken from '../models/refreshTokenModel.js';
+import VerificationToken from '../models/verificationTokenModel.js';
 import {
   signAccessToken,
   createRefreshToken,
   setRefreshCookie,
   clearRefreshCookie,
   hashToken,
+  createVerificationToken,
   REFRESH_COOKIE_NAME,
 } from '../utils/tokens.js';
+import { sendVerificationEmail } from '../utils/emails.js';
 
 export const signup = async (req, res, next) => {
   const { name, email, password } = req.body;
@@ -24,9 +28,25 @@ export const signup = async (req, res, next) => {
     password,
   });
 
+  const verificationToken = await createVerificationToken(user._id);
+
+  try {
+    await sendVerificationEmail(user.email, verificationToken);
+  } catch (error) {
+    console.error('Verification email sending failed:', error);
+
+    return next(
+      new AppError(
+        'Your account was created, but the verification email could not be sent. Please request a new email.',
+        503,
+      ),
+    );
+  }
+
   res.status(201).json({
     status: 'Success',
-    message: 'User created successfully',
+    message:
+      'Account created successfully. Please check your email to verify your account',
     data: {
       user: {
         id: user._id,
@@ -50,6 +70,12 @@ export const login = async (req, res, next) => {
 
   if (!user || !passwordOk) {
     return next(new AppError('Invalid email or password', 401));
+  }
+
+  if (!user.isEmailVerified) {
+    return next(
+      new AppError('Please verify your email before logging in.', 403),
+    );
   }
 
   const token = signAccessToken(user._id);
@@ -197,4 +223,106 @@ export const logout = async (req, res, next) => {
     status: 'success',
     message: 'Logged out successfully.',
   });
+};
+
+export const verifyEmail = async (req, res, next) => {
+  const { token } = req.body;
+
+  if (!token) {
+    return next(new AppError('Verification token is required.', 400));
+  }
+
+  const tokenHash = hashToken(token);
+  const session = await mongoose.startSession();
+
+  try {
+    await session.withTransaction(async () => {
+      // 1. Find and consume the verification token
+      const verificationToken = await VerificationToken.findOneAndUpdate(
+        {
+          tokenHash,
+          type: 'emailVerification',
+          usedAt: null,
+          expiresAt: { $gt: new Date() },
+        },
+        {
+          $set: { usedAt: new Date() },
+        },
+        {
+          returnDocument: 'after',
+          session,
+        },
+      );
+
+      if (!verificationToken) {
+        throw new AppError('Invalid or expired verification token.', 400);
+      }
+
+      // 2. Verify the user's email
+      const result = await User.updateOne(
+        {
+          _id: verificationToken.user,
+          isEmailVerified: false,
+        },
+        {
+          $set: { isEmailVerified: true },
+        },
+        { session },
+      );
+
+      if (result.matchedCount !== 1) {
+        throw new AppError('Invalid verification request.', 400);
+      }
+    });
+
+    // Transaction committed successfully
+    res.status(200).json({
+      status: 'success',
+      message: 'Email verified successfully. You can now log in.',
+    });
+  } catch (error) {
+    return next(error);
+  } finally {
+    await session.endSession();
+  }
+};
+
+export const resendVerificationEmail = async (req, res) => {
+  const { email } = req.body;
+
+  const genericResponse = {
+    status: 'success',
+    message:
+      'If the account exists and needs verification, a verification email will be sent.',
+  };
+
+  const user = await User.findOne({
+    email: email.toLowerCase(),
+  });
+
+  if (!user || user.isEmailVerified) {
+    return res.status(200).json(genericResponse);
+  }
+
+  // Invalidate previous unused verification tokens
+  await VerificationToken.updateMany(
+    {
+      user: user._id,
+      type: 'emailVerification',
+      usedAt: null,
+    },
+    {
+      $set: { usedAt: new Date() },
+    },
+  );
+
+  const token = await createVerificationToken(user._id);
+
+  try {
+    await sendVerificationEmail(user.email, token);
+  } catch (error) {
+    console.error('Resend verification email failed:', error);
+  }
+
+  return res.status(200).json(genericResponse);
 };

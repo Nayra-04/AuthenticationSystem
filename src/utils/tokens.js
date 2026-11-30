@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import RefreshToken from '../models/refreshTokenModel.js';
+import VerificationToken from '../models/verificationTokenModel.js';
 
 const COOKIE_NAME = 'refreshToken';
 
@@ -49,5 +50,22 @@ export function setRefreshCookie(res, token) {
 export function clearRefreshCookie(res) {
   res.clearCookie(COOKIE_NAME, cookieOptions);
 }
+
+export const generateVerificationToken = () => {
+  return crypto.randomBytes(32).toString('hex');
+};
+
+export const createVerificationToken = async (userId) => {
+  const token = generateRefreshToken();
+  const tokenHash = hashToken(token);
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  await VerificationToken.create({
+    user: userId,
+    tokenHash,
+    type: 'emailVerification',
+    expiresAt,
+  });
+  return token;
+};
 
 export const REFRESH_COOKIE_NAME = COOKIE_NAME;

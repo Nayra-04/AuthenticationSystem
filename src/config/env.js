@@ -26,4 +26,13 @@ export const env = {
   jwtAccessSecret: required('JWT_SECRET'),
   jwtAccessExpiresIn: required('JWT_EXPIRES_IN'),
   refreshTokenDays: positiveNumber('REFRESH_TOKEN_DAYS'),
+  mail: {
+    host: required('EMAIL_HOST'),
+    port: positiveNumber('EMAIL_PORT'),
+    user: required('EMAIL_USERNAME'),
+    pass: required('EMAIL_PASSWORD'),
+    from: required('EMAIL_FROM'),
+  },
+
+  clientUrl: required('CLIENT_URL'),
 };

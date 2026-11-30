@@ -30,6 +30,10 @@ const userSchema = new mongoose.Schema(
       default: null,
       select: false,
     },
+    isEmailVerified: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );
