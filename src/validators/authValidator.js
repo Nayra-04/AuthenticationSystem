@@ -37,5 +37,25 @@ export const verifyEmailSchema = z.object({
   token: z
     .string()
     .trim()
-    .regex(/^[a-fA-F0-9]{96}$/, 'Invalid verification token.'),
+    .regex(/^[a-fA-F0-9]{64}$/, 'Invalid verification token.'),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email('Please provide a valid email address.')
+    .max(254)
+    .transform((email) => email.toLowerCase()),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .regex(/^[a-fA-F0-9]{64}$/),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters.')
+    .max(72, 'Password cannot exceed 72 characters.'),
 });

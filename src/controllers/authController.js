@@ -14,7 +14,10 @@ import {
   createVerificationToken,
   REFRESH_COOKIE_NAME,
 } from '../utils/tokens.js';
-import { sendVerificationEmail } from '../utils/emails.js';
+import {
+  sendVerificationEmail,
+  sendPasswordResetEmail,
+} from '../utils/emails.js';
 
 export const signup = async (req, res, next) => {
   const { name, email, password } = req.body;
@@ -28,7 +31,11 @@ export const signup = async (req, res, next) => {
     password,
   });
 
-  const verificationToken = await createVerificationToken(user._id);
+  const verificationToken = await createVerificationToken(
+    user._id,
+    'emailVerification',
+    24 * 60,
+  );
 
   try {
     await sendVerificationEmail(user.email, verificationToken);
@@ -38,13 +45,13 @@ export const signup = async (req, res, next) => {
     return next(
       new AppError(
         'Your account was created, but the verification email could not be sent. Please request a new email.',
-        503,
+        200,
       ),
     );
   }
 
   res.status(201).json({
-    status: 'Success',
+    status: 'success',
     message:
       'Account created successfully. Please check your email to verify your account',
     data: {
@@ -325,4 +332,204 @@ export const resendVerificationEmail = async (req, res) => {
   }
 
   return res.status(200).json(genericResponse);
+};
+
+export const forgotPassword = async (req, res, next) => {
+  const { email } = req.body;
+  const genericResponse = {
+    status: 'success',
+    message:
+      'If an account exists with this email, a password reset link will be sent.',
+  };
+
+  const user = await User.findOne({ email });
+
+  // Do not reveal whether the account exists.
+  if (!user) {
+    return res.status(200).json(genericResponse);
+  }
+
+  const now = new Date();
+
+  // Allow only one reset email per account every 60 seconds.
+  const cooldownLimit = new Date(now.getTime() - 60 * 1000);
+
+  const eligibleUser = await User.findOneAndUpdate(
+    {
+      _id: user._id,
+      $or: [
+        { passwordResetEmailLastSentAt: null },
+        {
+          passwordResetEmailLastSentAt: {
+            $lte: cooldownLimit,
+          },
+        },
+      ],
+    },
+    {
+      $set: {
+        passwordResetEmailLastSentAt: now,
+      },
+    },
+    {
+      returnDocument: 'after',
+    },
+  );
+  if (!eligibleUser) {
+    return res.status(200).json(genericResponse);
+  }
+
+  // Create a new reset token.
+  const token = await createVerificationToken(user._id, 'passwordReset', 30);
+  const tokenHash = hashToken(token);
+
+  try {
+    // Send the email first.
+    await sendPasswordResetEmail(user.email, token);
+
+    // Invalidate previous unused reset tokens only after successful sending.
+    await VerificationToken.updateMany(
+      {
+        user: user._id,
+        type: 'passwordReset',
+        usedAt: null,
+        tokenHash: { $ne: tokenHash },
+      },
+      {
+        $set: {
+          usedAt: new Date(),
+        },
+      },
+    );
+  } catch (error) {
+    // Invalidate the newly created token if email sending fails.
+    await VerificationToken.updateOne(
+      {
+        tokenHash,
+        type: 'passwordReset',
+      },
+      {
+        $set: {
+          usedAt: new Date(),
+        },
+      },
+    );
+
+    // Allow the user to request another email.
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          passwordResetEmailLastSentAt: null,
+        },
+      },
+    );
+
+    console.error('Password reset email failed:', error);
+  }
+
+  return res.status(200).json(genericResponse);
+};
+
+export const resetPassword = async (req, res, next) => {
+  const { token, password } = req.body;
+
+  const tokenHash = hashToken(token);
+
+  const session = await mongoose.startSession();
+
+  let userEmail;
+
+  try {
+    await session.withTransaction(async () => {
+      // 1. Find and consume the reset token atomically.
+      const resetToken = await VerificationToken.findOneAndUpdate(
+        {
+          tokenHash,
+          type: 'passwordReset',
+          usedAt: null,
+          expiresAt: { $gt: new Date() },
+        },
+        {
+          $set: { usedAt: new Date() },
+        },
+        {
+          returnDocument: 'after',
+          session,
+        },
+      );
+
+      if (!resetToken) {
+        throw new AppError('Invalid or expired password reset token.', 400);
+      }
+
+      // 2. Find the account.
+      const user = await User.findById(resetToken.user).session(session);
+
+      if (!user) {
+        throw new AppError(
+          'The user belonging to this token no longer exists.',
+          400,
+        );
+      }
+
+      // 3. Update the password.
+      // save() triggers the password hashing pre-save hook.
+      user.password = password;
+
+      await user.save({ session });
+
+      userEmail = user.email;
+
+      // 4. Revoke ALL refresh tokens for this user.
+      await RefreshToken.updateMany(
+        {
+          user: user._id,
+          revokedAt: null,
+        },
+        {
+          $set: { revokedAt: new Date() },
+        },
+        { session },
+      );
+
+      // 5. Invalidate all other unused password reset tokens.
+      await VerificationToken.updateMany(
+        {
+          user: user._id,
+          type: 'passwordReset',
+          usedAt: null,
+        },
+        {
+          $set: { usedAt: new Date() },
+        },
+        { session },
+      );
+    });
+  } catch (error) {
+    return next(error);
+  } finally {
+    await session.endSession();
+  }
+
+  // 6. Notify the user after the transaction succeeds.
+  try {
+    await sendEmail({
+      to: userEmail,
+      subject: 'Your password has been changed',
+      text: 'Your account password was successfully changed. If you did not make this change, please contact us immediately.',
+      html: `
+        <h2>Password Changed</h2>
+        <p>Your account password was successfully changed.</p>
+        <p>If you did not make this change, please contact us immediately.</p>
+      `,
+    });
+  } catch (error) {
+    console.error('Password change notification failed:', error);
+  }
+
+  return res.status(200).json({
+    status: 'success',
+    message: 'Password reset successfully. Please log in again.',
+  });
 };

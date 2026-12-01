@@ -5,6 +5,7 @@ import RefreshToken from '../models/refreshTokenModel.js';
 import VerificationToken from '../models/verificationTokenModel.js';
 
 const COOKIE_NAME = 'refreshToken';
+const TOKEN_TYPES = ['emailVerification', 'passwordReset'];
 
 const cookieOptions = {
   httpOnly: true,
@@ -55,14 +56,22 @@ export const generateVerificationToken = () => {
   return crypto.randomBytes(32).toString('hex');
 };
 
-export const createVerificationToken = async (userId) => {
-  const token = generateRefreshToken();
+export const createVerificationToken = async (
+  userId,
+  type,
+  expiresInMinutes,
+) => {
+  if (!TOKEN_TYPES.includes(type)) {
+    throw new Error('Invalid verification token type.');
+  }
+
+  const token = generateVerificationToken();
   const tokenHash = hashToken(token);
-  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const expiresAt = new Date(Date.now() + expiresInMinutes * 60 * 1000);
   await VerificationToken.create({
     user: userId,
     tokenHash,
-    type: 'emailVerification',
+    type,
     expiresAt,
   });
   return token;
