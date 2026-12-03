@@ -17,7 +17,7 @@ const verificationTokenSchema = new mongoose.Schema(
 
     type: {
       type: String,
-      enum: ['emailVerification', 'passwordReset'],
+      enum: ['emailVerification', 'passwordReset', 'emailChange'],
       required: true,
     },
 

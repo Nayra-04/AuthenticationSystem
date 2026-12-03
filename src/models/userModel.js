@@ -34,6 +34,13 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    pendingEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: null,
+      select: false,
+    },
     passwordResetEmailLastSentAt: {
       type: Date,
       default: null,

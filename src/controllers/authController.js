@@ -17,6 +17,7 @@ import {
 import {
   sendVerificationEmail,
   sendPasswordResetEmail,
+  sendEmail,
 } from '../utils/emails.js';
 
 export const signup = async (req, res, next) => {
@@ -234,21 +235,19 @@ export const logout = async (req, res, next) => {
 
 export const verifyEmail = async (req, res, next) => {
   const { token } = req.body;
-
-  if (!token) {
-    return next(new AppError('Verification token is required.', 400));
-  }
-
   const tokenHash = hashToken(token);
+
   const session = await mongoose.startSession();
+
+  let oldEmail = null;
+  let verifiedUser = null;
 
   try {
     await session.withTransaction(async () => {
-      // 1. Find and consume the verification token
       const verificationToken = await VerificationToken.findOneAndUpdate(
         {
           tokenHash,
-          type: 'emailVerification',
+          type: { $in: ['emailVerification', 'emailChange'] },
           usedAt: null,
           expiresAt: { $gt: new Date() },
         },
@@ -256,38 +255,86 @@ export const verifyEmail = async (req, res, next) => {
           $set: { usedAt: new Date() },
         },
         {
-          returnDocument: 'after',
+          new: true,
           session,
         },
       );
 
       if (!verificationToken) {
-        throw new AppError('Invalid or expired verification token.', 400);
+        throw new AppError(
+          'Invalid, expired, or already used verification token.',
+          400,
+        );
       }
 
-      // 2. Verify the user's email
-      const result = await User.updateOne(
-        {
-          _id: verificationToken.user,
-          isEmailVerified: false,
-        },
-        {
-          $set: { isEmailVerified: true },
-        },
-        { session },
-      );
+      const user = await User.findById(verificationToken.user)
+        .select('+pendingEmail')
+        .session(session);
 
-      if (result.matchedCount !== 1) {
-        throw new AppError('Invalid verification request.', 400);
+      if (!user) {
+        throw new AppError('User not found.', 404);
       }
+
+      if (verificationToken.type === 'emailChange') {
+        if (!user.pendingEmail) {
+          throw new AppError('No pending email change found.', 400);
+        }
+
+        oldEmail = user.email;
+
+        user.email = user.pendingEmail;
+        user.pendingEmail = null;
+        user.isEmailVerified = true;
+
+        await VerificationToken.updateMany(
+          {
+            user: user._id,
+            type: 'emailChange',
+            usedAt: null,
+          },
+          {
+            $set: { usedAt: new Date() },
+          },
+          { session },
+        );
+      } else {
+        user.isEmailVerified = true;
+      }
+
+      await user.save({ session });
+
+      verifiedUser = user;
     });
 
-    // Transaction committed successfully
-    res.status(200).json({
+    if (oldEmail) {
+      try {
+        await sendEmail({
+          to: oldEmail,
+          subject: 'Your email address has been changed',
+          text: `Your account email address has been changed. If you did not make this change, please contact support.`,
+        });
+      } catch (emailError) {
+        console.error('Failed to send email change notification:', emailError);
+      }
+    }
+
+    return res.status(200).json({
       status: 'success',
-      message: 'Email verified successfully. You can now log in.',
+      message: 'Email verified successfully.',
+      data: {
+        user: {
+          id: verifiedUser._id,
+          name: verifiedUser.name,
+          email: verifiedUser.email,
+          isEmailVerified: verifiedUser.isEmailVerified,
+        },
+      },
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return next(new AppError('This email address is already in use.', 409));
+    }
+
     return next(error);
   } finally {
     await session.endSession();

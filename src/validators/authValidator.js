@@ -59,3 +59,50 @@ export const resetPasswordSchema = z.object({
     .min(8, 'Password must be at least 8 characters.')
     .max(72, 'Password cannot exceed 72 characters.'),
 });
+
+export const updateMeSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2, 'Name must be at least 2 characters.')
+      .optional(),
+
+    email: z
+      .string()
+      .trim()
+      .email('Invalid email address.')
+      .max(254)
+      .transform((value) => value.toLowerCase())
+      .optional(),
+
+    currentPassword: z.string().min(1).optional(),
+  })
+  .strict()
+  .refine((data) => data.name !== undefined || data.email !== undefined, {
+    message: 'Provide at least one field to update.',
+  })
+  .refine(
+    (data) => data.email === undefined || data.currentPassword !== undefined,
+    {
+      message: 'Current password is required to change email.',
+      path: ['currentPassword'],
+    },
+  );
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required.'),
+
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters.')
+      .max(72, 'Password cannot exceed 72 characters.'),
+
+    confirmPassword: z.string().min(1, 'Please confirm your new password.'),
+  })
+  .strict()
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match.',
+    path: ['confirmPassword'],
+  });

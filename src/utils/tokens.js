@@ -5,7 +5,7 @@ import RefreshToken from '../models/refreshTokenModel.js';
 import VerificationToken from '../models/verificationTokenModel.js';
 
 const COOKIE_NAME = 'refreshToken';
-const TOKEN_TYPES = ['emailVerification', 'passwordReset'];
+const TOKEN_TYPES = ['emailVerification', 'passwordReset', 'emailChange'];
 
 const cookieOptions = {
   httpOnly: true,
