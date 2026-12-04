@@ -21,6 +21,8 @@ app.use(cookieParser());
 
 app.use(morgan('dev'));
 
+app.use(express.static('./public'));
+
 // Health Check
 app.get('/', (req, res) => {
   res.status(200).json({

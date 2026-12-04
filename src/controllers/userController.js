@@ -1,3 +1,5 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import User from '../models/userModel.js';
 import AppError from '../utils/AppError.js';
 import RefreshToken from '../models/refreshTokenModel.js';
@@ -10,6 +12,7 @@ const userResponse = (user) => ({
   name: user.name,
   email: user.email,
   role: user.role,
+  photo: user.photo,
   isEmailVerified: user.isEmailVerified,
 });
 
@@ -186,4 +189,52 @@ export const updateMe = async (req, res, next) => {
 
     return next(error);
   }
+};
+
+export const updateUserPhoto = async (req, res, next) => {
+  if (!req.file) {
+    return next(new AppError('Please upload a photo.', 400));
+  }
+
+  const user = await User.findById(req.user.id);
+
+  if (!user) {
+    await fs.unlink(req.file.outputPath).catch(() => {});
+    return next(new AppError('User not found.', 404));
+  }
+
+  const oldPhoto = user.photo;
+
+  try {
+    user.photo = req.file.filename;
+    await user.save();
+  } catch (error) {
+    await fs.unlink(req.file.outputPath).catch(() => {});
+    throw error;
+  }
+
+  // Delete the old photo only after DB update succeeds.
+  if (oldPhoto && oldPhoto !== 'default.jpg') {
+    const oldPhotoPath = path.resolve(
+      'public/img/users',
+      path.basename(oldPhoto),
+    );
+
+    await fs.unlink(oldPhotoPath).catch((error) => {
+      console.error('Failed to delete old photo:', error.message);
+    });
+  }
+
+  return res.status(200).json({
+    status: 'success',
+    message: 'Profile photo updated successfully.',
+    data: {
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        photo: user.photo,
+      },
+    },
+  });
 };

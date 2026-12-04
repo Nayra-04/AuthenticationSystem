@@ -4,6 +4,7 @@ import {
   getAllUsers,
   changePassword,
   updateMe,
+  updateUserPhoto,
 } from '../controllers/userController.js';
 import {
   changePasswordSchema,
@@ -11,6 +12,10 @@ import {
 } from '../validators/authValidator.js';
 import { isAuthenticated, restrictTo } from '../middleware/authMiddleware.js';
 import { validate } from '../validators/validateMiddleware.js';
+import {
+  uploadUserPhoto,
+  resizeUserPhoto,
+} from '../middleware/uploadMiddleware.js';
 
 const router = Router();
 
@@ -24,4 +29,10 @@ router.patch(
   changePassword,
 );
 router.patch('/update-me', validate(updateMeSchema), updateMe);
+router.patch(
+  '/update-photo',
+  uploadUserPhoto,
+  resizeUserPhoto,
+  updateUserPhoto,
+);
 export default router;

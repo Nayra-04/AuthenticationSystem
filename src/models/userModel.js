@@ -15,6 +15,10 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       required: [true, 'A User must have an email'],
     },
+    photo: {
+      type: String,
+      default: 'default.jpg',
+    },
     role: {
       type: String,
       enum: ['admin', 'user'],
