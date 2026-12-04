@@ -1,12 +1,22 @@
 import express from 'express';
 import morgan from 'morgan';
+import helmet from 'helmet';
+import cors from 'cors';
 import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
+import { env } from './config/env.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 import cookieParser from 'cookie-parser';
 
 const app = express();
-app.use(express.json());
+app.use(helmet());
+app.use(
+  cors({
+    origin: env.clientUrl,
+    credentials: true,
+  }),
+);
+app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
 
 app.use(morgan('dev'));
