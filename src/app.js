@@ -2,14 +2,13 @@ import express from 'express';
 import morgan from 'morgan';
 import helmet from 'helmet';
 import cors from 'cors';
-import swaggerUi from 'swagger-ui-express';
-import swaggerSpec from './docs/swagger.js';
 import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import { env } from './config/env.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
 import cookieParser from 'cookie-parser';
 import docsRouter from './docs/swagger.js';
+import passport from './config/passport.js';
 
 const app = express();
 
@@ -30,6 +29,8 @@ app.use(cookieParser());
 app.use(morgan('dev'));
 
 app.use(express.static('./public'));
+
+app.use(passport.initialize());
 
 // Health Check
 app.get('/', (req, res) => {

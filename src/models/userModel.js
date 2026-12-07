@@ -26,7 +26,9 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: [true, 'Password is required'],
+      required: function () {
+        return this.authProvider === 'local';
+      },
       select: false,
     },
     passwordChangedAt: {
@@ -50,12 +52,23 @@ const userSchema = new mongoose.Schema(
       default: null,
       select: false,
     },
+    googleId: {
+      type: String,
+      unique: true,
+      sparse: true,
+      default: undefined,
+    },
+    authProvider: {
+      type: String,
+      enum: ['local', 'google'],
+      default: 'local',
+    },
   },
   { timestamps: true },
 );
 
 userSchema.pre('save', async function () {
-  if (!this.isModified('password')) return;
+  if (!this.isModified('password') || !this.password) return;
 
   if (!this.isNew) {
     this.passwordChangedAt = Date.now() - 1000;

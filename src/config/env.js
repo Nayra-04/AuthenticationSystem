@@ -33,6 +33,9 @@ export const env = {
     pass: required('EMAIL_PASSWORD'),
     from: required('EMAIL_FROM'),
   },
+  googleClientId: required('GOOGLE_CLIENT_ID'),
+  googleClientSecret: required('GOOGLE_CLIENT_SECRET'),
+  googleCallbackUrl: required('GOOGLE_CALLBACK_URL'),
   enableDocs: process.env.ENABLE_DOCS === 'true',
 
   clientUrl: required('CLIENT_URL'),

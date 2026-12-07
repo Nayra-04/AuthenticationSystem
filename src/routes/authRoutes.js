@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import passport from 'passport';
 import {
   signup,
   login,
@@ -8,6 +9,8 @@ import {
   forgotPassword,
   resetPassword,
   logout,
+  googleAuth,
+  setPassword,
 } from '../controllers/authController.js';
 import {
   signupLimiter,
@@ -23,8 +26,11 @@ import {
   verifyEmailSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
+  setPasswordSchema,
 } from '../validators/authValidator.js';
 import { validate } from '../validators/validateMiddleware.js';
+import { googleAuthCallback } from '../middleware/googleAuthMiddleware.js';
+import { isAuthenticated } from '../middleware/authMiddleware.js';
 
 const router = Router();
 router.route('/signup').post(signupLimiter, validate(signupSchema), signup);
@@ -55,5 +61,22 @@ router.post(
 );
 router.route('/refresh').post(refresh);
 router.route('/logout').post(logout);
+
+router.get(
+  '/google',
+  passport.authenticate('google', {
+    scope: ['profile', 'email'],
+    session: false,
+  }),
+);
+
+router.get('/google/callback', googleAuthCallback, googleAuth);
+
+router.patch(
+  '/set-password',
+  isAuthenticated,
+  validate(setPasswordSchema),
+  setPassword,
+);
 
 export default router;

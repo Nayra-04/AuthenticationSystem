@@ -73,10 +73,10 @@ export const login = async (req, res, next) => {
   const user = await User.findOne({ email }).select('+password');
   const passwordOk = await bcrypt.compare(
     password,
-    user ? user.password : DUMMY_HASH,
+    user?.password || DUMMY_HASH,
   );
 
-  if (!user || !passwordOk) {
+  if (!user || !user.password || !passwordOk) {
     return next(new AppError('Invalid email or password', 401));
   }
 
@@ -579,5 +579,82 @@ export const resetPassword = async (req, res, next) => {
   return res.status(200).json({
     status: 'success',
     message: 'Password reset successfully. Please log in again.',
+  });
+};
+
+export const googleAuth = async (req, res, next) => {
+  try {
+    const user = req.user;
+
+    if (!user) {
+      return next(new AppError('Google authentication failed.', 401));
+    }
+
+    const accessToken = signAccessToken(user._id);
+
+    const family = crypto.randomUUID();
+
+    const refreshToken = await createRefreshToken(user._id, family);
+
+    setRefreshCookie(res, refreshToken);
+
+    res.status(200).json({
+      status: 'success',
+      message: 'Google login successful.',
+      accessToken,
+      data: {
+        user: {
+          id: user._id,
+          name: user.name,
+          email: user.email,
+          photo: user.photo,
+          isEmailVerified: user.isEmailVerified,
+        },
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const setPassword = async (req, res, next) => {
+  const { newPassword } = req.body;
+  const user = await User.findById(req.user._id).select('+password');
+
+  if (!user) {
+    return next(new AppError('User not found.', 404));
+  }
+
+  if (user.authProvider !== 'google') {
+    return next(
+      new AppError('This endpoint is only available for Google accounts.', 403),
+    );
+  }
+
+  if (user.password) {
+    return next(
+      new AppError(
+        'A password is already set. Please use the change-password endpoint.',
+        409,
+      ),
+    );
+  }
+
+  user.password = newPassword;
+  await user.save();
+
+  await RefreshToken.updateMany(
+    {
+      user: user._id,
+      revokedAt: null,
+    },
+    {
+      $set: { revokedAt: new Date() },
+    },
+  );
+
+  res.status(200).json({
+    status: 'success',
+    message: 'Password set successfully. Please log in again.',
   });
 };

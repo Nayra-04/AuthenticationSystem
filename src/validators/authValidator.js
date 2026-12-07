@@ -106,3 +106,14 @@ export const changePasswordSchema = z
     message: 'Passwords do not match.',
     path: ['confirmPassword'],
   });
+
+export const setPasswordSchema = z
+  .object({
+    newPassword: z.string().min(8).max(128),
+    confirmPassword: z.string(),
+  })
+  .strict()
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'Passwords do not match.',
+    path: ['confirmPassword'],
+  });

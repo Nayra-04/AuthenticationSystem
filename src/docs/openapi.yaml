@@ -255,6 +255,78 @@ paths:
         '200':
           description: Logged out successfully
 
+    /api/auth/google:
+    get:
+      tags:
+        - Authentication
+      summary: Login with Google
+      description: Redirects the user to Google for authentication.
+      responses:
+        '302':
+          description: Redirect to Google authentication page.
+        '500':
+          description: Server error.
+
+  /api/auth/google/callback:
+    get:
+      tags:
+        - Authentication
+      summary: Google OAuth callback
+      description: |
+        Handles Google's authentication response.
+        Creates a new account if the user does not exist.
+        Returns an access token and sets a refresh token cookie.
+      responses:
+        '200':
+          description: Google login successful.
+        '400':
+          description: Invalid or unverified Google email.
+        '401':
+          description: Google authentication failed.
+        '409':
+          description: Email already registered with another provider.
+        '500':
+          description: Server error.
+
+  /api/auth/set-password:
+    patch:
+      tags:
+        - Authentication
+      summary: Set password for a Google account
+      description: >
+        Allows an authenticated Google user who does not have a local
+        password to set one. The user must log in again after setting
+        the password.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - newPassword
+                - confirmPassword
+              properties:
+                newPassword:
+                  type: string
+                  minLength: 8
+                  maxLength: 128
+                confirmPassword:
+                  type: string
+      responses:
+        '200':
+          description: Password set successfully.
+        '401':
+          description: Authentication required or invalid access token.
+        '403':
+          description: Only Google accounts can use this endpoint.
+        '409':
+          description: Password is already set.
+        '422':
+          description: Validation error.
+
   /api/users/me:
     get:
       tags:
