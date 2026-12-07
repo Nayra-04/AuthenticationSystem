@@ -1,6 +1,6 @@
 # Authentication & User Management API
 
-A secure RESTful API built with **Node.js, Express.js, and MongoDB**. This project provides authentication, user management, email verification, password recovery, refresh token rotation, and profile photo uploads.
+A secure RESTful API built with **Node.js, Express.js, and MongoDB**. This project provides authentication, user management, Google OAuth authentication, email verification, password recovery, refresh token rotation, and profile photo uploads.
 
 ## Features
 
@@ -11,6 +11,9 @@ A secure RESTful API built with **Node.js, Express.js, and MongoDB**. This proje
 - Role-based access control (Admin and User).
 - Protected routes using authentication middleware.
 - Password change detection to invalidate older access tokens.
+- Google OAuth 2.0 authentication using Passport.js.
+- Automatic account creation for new Google users.
+- Google accounts can set a local password and subsequently use email/password login.
 
 ### Refresh Token Management
 - Secure, opaque refresh tokens generated using cryptographically secure random values.
@@ -32,6 +35,7 @@ A secure RESTful API built with **Node.js, Express.js, and MongoDB**. This proje
 - Get the authenticated user's profile.
 - Update profile information.
 - Change password after verifying the current password.
+- Set a password for Google-authenticated accounts.
 - Update profile photo.
 - Admin-only endpoint for retrieving users.
 
@@ -58,7 +62,7 @@ A secure RESTful API built with **Node.js, Express.js, and MongoDB**. This proje
 - Interactive API documentation using Swagger UI.
 - JWT Bearer authentication support.
 - API testing directly through Swagger UI.
-- Documentation enabled or disabled through environment configuration.
+- Documentation configuration through environment variables.
 
 ## Tech Stack
 
@@ -70,6 +74,7 @@ A secure RESTful API built with **Node.js, Express.js, and MongoDB**. This proje
 | Mongoose | ODM |
 | JWT (jsonwebtoken) | Access token authentication |
 | bcrypt | Password hashing |
+| Passport Google OAuth 2.0 | Google authentication |
 | Multer | File uploads |
 | Sharp | Image processing |
 | Nodemailer | Email delivery |
@@ -87,7 +92,8 @@ A secure RESTful API built with **Node.js, Express.js, and MongoDB**. This proje
 ```text
 src/
 ├── config/
-│   └── env.js
+│   ├── env.js
+│   └── passport.js
 ├── controllers/
 │   ├── authController.js
 │   └── userController.js
@@ -141,7 +147,7 @@ npm install
 
 Create a `.env` file in the project root.
 
-Use the following template:
+Configure the variables required by your `src/config/env.js`, including the following categories:
 
 ```env
 NODE_ENV=development
@@ -149,8 +155,8 @@ PORT=3000
 
 MONGODB_URI=your_mongodb_connection_string
 
-JWT_SECRET=your_access_token_secret
-JWT_EXPIRES_IN=15m
+JWT_ACCESS_SECRET=your_access_token_secret
+JWT_ACCESS_EXPIRES_IN=15m
 
 CLIENT_URL=http://localhost:3000
 
@@ -161,14 +167,20 @@ EMAIL_PORT=your_smtp_port
 EMAIL_USERNAME=your_email_username
 EMAIL_PASSWORD=your_email_password
 EMAIL_FROM=your_sender_email
+
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+GOOGLE_CALLBACK_URL=http://localhost:3000/api/auth/google/callback
 ```
 
-Make sure to use the exact environment variable names defined in your `src/config/env.js`.
+Make sure the variable names match the ones defined in your actual `src/config/env.js`.
 
 **Important:**
 - Never commit your `.env` file.
 - Use strong, randomly generated secrets.
 - Configure your SMTP credentials before testing email features.
+- Configure Google OAuth credentials in Google Cloud Console.
+- Add the callback URL to the authorized redirect URIs in Google Cloud Console.
 - Use a separate frontend URL if your frontend runs on a different port.
 
 ### 4. Start the server
@@ -200,13 +212,16 @@ Base path: `/api/auth`
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/signup` | Register a new user |
-| POST | `/login` | Login |
+| POST | `/login` | Login using email and password |
 | POST | `/verify-email` | Verify email address |
 | POST | `/resend-verification` | Resend verification email |
 | POST | `/forgot-password` | Request password reset |
 | POST | `/reset-password` | Reset password |
 | POST | `/refresh` | Refresh access token |
 | POST | `/logout` | Logout and revoke refresh token |
+| GET | `/google` | Start Google OAuth authentication |
+| GET | `/google/callback` | Handle Google OAuth callback |
+| PATCH | `/set-password` | Set a password for a Google account |
 
 ### User Routes
 
@@ -238,7 +253,9 @@ The documentation is defined in:
 src/docs/openapi.yaml
 ```
 
-To enable or disable Swagger documentation:
+It includes the documented authentication, user management, and Google OAuth endpoints, as well as JWT Bearer authentication support.
+
+To enable or disable Swagger documentation, configure:
 
 ```env
 ENABLE_DOCS=true
@@ -246,7 +263,9 @@ ENABLE_DOCS=true
 
 Set it to `false` in production unless public documentation is intentionally required.
 
-## Authentication Flow
+## Authentication Flows
+
+### Email and Password Authentication
 
 1. A user registers using the signup endpoint.
 2. The server hashes the password and creates the user account.
@@ -257,6 +276,27 @@ Set it to `false` in production unless public documentation is intentionally req
 7. Protected endpoints require a valid access token.
 8. When the access token expires, the refresh endpoint issues a new access token and rotates the refresh token.
 9. Logout revokes the refresh token.
+
+### Google OAuth Authentication
+
+1. The user opens the Google authentication endpoint.
+2. The server redirects the user to Google.
+3. The user authenticates and grants the requested permissions.
+4. Google redirects back to the configured callback endpoint.
+5. The server checks the Google profile and verified email.
+6. A new account is created if the Google account has not been registered before.
+7. The server issues an access token and an HTTP-only refresh token cookie.
+
+### Setting a Password for Google Accounts
+
+1. A Google-authenticated user accesses the protected Set Password endpoint.
+2. The user submits a new password and confirmation.
+3. The server validates the input and checks that the account does not already have a password.
+4. The password is hashed using bcrypt before being stored.
+5. Existing refresh tokens are revoked.
+6. The user is required to log in again.
+
+Google accounts retain their Google authentication provider even after setting a local password.
 
 ## Error Handling
 
@@ -284,6 +324,8 @@ Common HTTP status codes include:
 - Refresh token cookies use HTTP-only settings.
 - Sensitive endpoints are rate-limited.
 - User input is validated before reaching controllers.
+- Mongoose query filters are sanitized.
+- Sensitive user fields are excluded from API responses.
 - Secrets and credentials are managed through environment variables.
 
 ## License
@@ -294,4 +336,4 @@ Built by **Nayra Soliman**.
 
 ---
 
-*This project was developed as a backend learning project focused on authentication, security, and REST API development.*
+*This project was developed as a backend learning project focused on authentication, security, OAuth integration, and REST API development.*
